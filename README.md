@@ -9,6 +9,7 @@ macOS 上的语音输入小工具：边说边把文字打到光标处，说完�
 [![macOS](https://img.shields.io/badge/macOS-only-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Gemini](https://img.shields.io/badge/Gemini-3.5%20Transcribe%20Live-4285F4?logo=googlegemini&logoColor=white)](https://ai.google.dev/gemini-api/docs/live-api/live-transcribe)
+[![License](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 
 </div>
 
@@ -96,3 +97,7 @@ launchctl bootout gui/$(id -u)/com.wu.gemini-dictate && rm ~/Library/LaunchAgent
 - 单次录音最长 9.5 分钟。
 - `history.jsonl` 存着你说过的话，只在本地，已被 `.gitignore` 排除。
 - 重新运行 `install.sh` 会重新编译 App，可能需要重新授权。
+
+## License
+
+[MIT](LICENSE)
