@@ -318,6 +318,55 @@ def sound(name: str):
     subprocess.Popen(["afplay", f"/System/Library/Sounds/{name}.aiff"])
 
 
+class Badge:
+    """屏幕底部中间的小浮条：录音时显示“正在录音”，结束后显示“整理中”，输出完消失。
+
+    不抢焦点、不挡鼠标，全屏 App 里也看得到。必须在主线程创建，show/hide 可在任意线程调用。
+    """
+
+    def __init__(self):
+        import AppKit as K
+        from PyObjCTools import AppHelper
+        self.K, self.call = K, AppHelper.callAfter
+        w, h = 150, 36
+        self.panel = p = K.NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
+            K.NSMakeRect(0, 0, w, h),
+            K.NSWindowStyleMaskBorderless | K.NSWindowStyleMaskNonactivatingPanel,
+            K.NSBackingStoreBuffered, False)
+        p.setLevel_(K.NSStatusWindowLevel)
+        p.setCollectionBehavior_(K.NSWindowCollectionBehaviorCanJoinAllSpaces
+                                 | K.NSWindowCollectionBehaviorFullScreenAuxiliary)
+        p.setIgnoresMouseEvents_(True)
+        p.setHidesOnDeactivate_(False)
+        p.setOpaque_(False)
+        p.setBackgroundColor_(K.NSColor.clearColor())
+        v = p.contentView()
+        v.setWantsLayer_(True)
+        v.layer().setCornerRadius_(h / 2)
+        import Quartz
+        v.layer().setBackgroundColor_(Quartz.CGColorCreateGenericGray(0.1, 0.85))
+        self.label = t = K.NSTextField.labelWithString_("")
+        t.setFont_(K.NSFont.systemFontOfSize_weight_(14, K.NSFontWeightMedium))
+        t.setTextColor_(K.NSColor.whiteColor())
+        t.setAlignment_(K.NSTextAlignmentCenter)
+        t.setFrame_(K.NSMakeRect(0, (h - 20) / 2, w, 20))
+        v.addSubview_(t)
+
+    def _show(self, text):
+        K = self.K
+        self.label.setStringValue_(text)
+        f = K.NSScreen.mainScreen().visibleFrame()
+        size = self.panel.frame().size
+        self.panel.setFrameOrigin_((f.origin.x + (f.size.width - size.width) / 2, f.origin.y + 40))
+        self.panel.orderFrontRegardless()
+
+    def show(self, text):
+        self.call(self._show, text)
+
+    def hide(self):
+        self.call(self.panel.orderOut_, None)
+
+
 # ---------- 常驻 ----------
 
 def mod_group(key) -> str | None:
@@ -328,8 +377,13 @@ def mod_group(key) -> str | None:
 
 
 def run_daemon():
+    import AppKit
+    from PyObjCTools import AppHelper
     from pynput import keyboard
 
+    app = AppKit.NSApplication.sharedApplication()
+    app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)  # 不出现在 Dock
+    badge = Badge()
     combo = set(HOTKEY.split("+"))
     rec = Recorder()
     typer = Typer()
@@ -351,6 +405,7 @@ def run_daemon():
         st["session"] = session
         rec.start(on_chunk=session.feed)
         sound("Tink")
+        badge.show("🔴 正在录音")
 
         def watchdog():  # 实时会话最长 10 分钟，到 9.5 分钟自动结束
             time.sleep(MAX_SECONDS)
@@ -363,6 +418,7 @@ def run_daemon():
         st["session"].abort()
         typer.set("")
         typer.end()
+        badge.hide()
         st["busy"] = False
 
     def cancel():
@@ -378,6 +434,7 @@ def run_daemon():
             threading.Thread(target=drop, daemon=True).start()
             return
         sound("Pop")
+        badge.show("✍️ 整理中…")
         threading.Thread(target=finish, args=(wav, st["session"]), daemon=True).start()
 
     def finish(wav: bytes, session: LiveSession):
@@ -409,6 +466,7 @@ def run_daemon():
             sound("Basso")
             typer.end()
         finally:
+            badge.hide()
             st["busy"] = False
 
     def on_press(key, injected=False):
@@ -452,8 +510,8 @@ def run_daemon():
     print(f"就绪：按一下 {HOTKEY} 开始说话，再按一下结束，Esc 取消。"
           f"实时模型 {LIVE_MODEL}，语言 {LANGS}，说话时上屏={'开' if LIVE_TYPING else '关'}。",
           flush=True)
-    with keyboard.Listener(on_press=on_press, on_release=on_release) as l:
-        l.join()
+    keyboard.Listener(on_press=on_press, on_release=on_release).start()
+    AppHelper.runEventLoop(installInterrupt=True)  # 主线程跑界面事件循环
 
 
 # ---------- 测试模式 ----------
