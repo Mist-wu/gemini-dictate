@@ -12,6 +12,9 @@ LOG="$HOME/Library/Logs/gemini-dictate.log"
 [[ -x .venv/bin/python ]] || { uv venv -q --python 3.12 .venv; }
 uv pip install -q --python .venv/bin/python sounddevice numpy pynput websockets
 
+# 本地词库：第一次安装时从示例复制，之后不覆盖
+[[ -f vocab.txt ]] || cp vocab.example.txt vocab.txt
+
 # 2. App 包
 mkdir -p "$APP/Contents/MacOS"
 clang -O2 -DPROJECT_DIR="\"$DIR\"" -o "$APP/Contents/MacOS/GeminiDictate" launcher.c

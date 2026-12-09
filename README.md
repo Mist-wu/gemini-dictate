@@ -74,7 +74,7 @@ launchctl kickstart -k gui/$(id -u)/com.wu.gemini-dictate
 | `DICTATE_LANGS` | `zh-CN` | 识别语言，逗号分隔 |
 | `DICTATE_LIVE_TYPING` | `1` | `0` 表示说话时不上屏，只输出最终结果 |
 
-词库 `vocab.txt` 一行一个词，或写成 `听错的写法 -> 正确写法`，改完立即生效。
+词库 `vocab.txt` 一行一个词，或写成 `听错的写法 -> 正确写法`，改完立即生效。它在第一次安装时从 `vocab.example.txt` 复制出来，只留在本地，不会被提交。
 
 ## 常用命令
 
