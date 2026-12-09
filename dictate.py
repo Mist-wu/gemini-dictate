@@ -41,6 +41,9 @@ LIVE_TYPING = os.environ.get("DICTATE_LIVE_TYPING", "1") == "1"  # 0 = 说话时
 RATE = 16000
 CHUNK = 1600  # 100ms
 MIN_SECONDS = 0.4
+# 录音里最响的 100ms 片段音量（RMS）低于这个值，就当作没说话，直接丢弃。
+# 日志里每次都会打印“峰值音量”，嫌太敏感或太迟钝时参照它调整。
+SPEECH_RMS = int(os.environ.get("DICTATE_SPEECH_RMS", "400"))
 FINAL_TIMEOUT = 6.0
 TAP_MAX = 0.8  # 组合键按下到松开超过这个秒数，不算“按一下”
 MAX_SECONDS = 570  # 单次最长录音（实时会话上限 10 分钟）
@@ -226,6 +229,12 @@ class Recorder:
         pcm = b"".join(self.frames)
         if len(pcm) < RATE * 2 * MIN_SECONDS:
             return None
+        import numpy as np
+        peak = max(float(np.sqrt(np.mean(np.frombuffer(f, np.int16).astype(np.float32) ** 2)))
+                   for f in self.frames)
+        print(f"[录音] 峰值音量 {peak:.0f}（低于 {SPEECH_RMS} 视为没说话）", flush=True)
+        if peak < SPEECH_RMS:
+            return None
         buf = io.BytesIO()
         with wave.open(buf, "wb") as w:
             w.setnchannels(1)
@@ -385,10 +394,13 @@ def run_daemon():
             session.finish()
             session.done.wait(FINAL_TIMEOUT)
             text = session.final
-            if text is None:
+            if text is None and session.error:
                 print(f"[实时转录失败，改用整段转写] {session.error}", file=sys.stderr)
                 session.abort()
                 text = normalize(batch_transcribe(wav))
+            elif text is None:  # 连接正常但没识别出内容：当作没说话，不去整段转写（它会编出词库里的词）
+                session.abort()
+                text = ""
             if st["dirty"]:
                 # 录音中你自己打过字，光标位置可能变了，不再动屏幕上的字；最终结果放进剪贴板
                 typer.end()
