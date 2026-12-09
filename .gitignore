@@ -2,3 +2,4 @@
 __pycache__/
 GeminiDictate.app/
 history.jsonl
+.DS_Store
